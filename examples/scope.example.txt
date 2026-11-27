@@ -1,0 +1,11 @@
+# SysAudit authorised scope file
+# One entry per line: hostname, single IP, or CIDR range.
+# Lines starting with "!" are EXCLUDED even if they fall inside a range.
+# Only list systems you have WRITTEN permission to audit.
+
+# GB Squad VirtualBox host-only lab network
+192.168.56.0/24
+!192.168.56.1        # the host machine itself - not part of the engagement
+
+# Individual lab VMs
+ubuntu-lab.local

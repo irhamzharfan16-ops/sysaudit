@@ -1,0 +1,979 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SysAudit – Linux and Windows security configuration auditor</title>
+<style>
+  :root {
+    --paper: #eef1f4;      /* page */
+    --sheet: #ffffff;      /* panels */
+    --ink: #1c2733;        /* text */
+    --ink-soft: #5a6878;   /* secondary text */
+    --rule: #c9d1da;       /* borders */
+    --blue: #2457a6;       /* actions, focus */
+    --blue-wash: #e3ebf7;
+    --pass: #2e7d4f; --pass-wash: #e2f1e7;
+    --fail: #b3261e; --fail-wash: #fbe4e2;
+    --warn: #a35f00; --warn-wash: #fbefd9;
+    --skip: #6b7682; --skip-wash: #eceff2;
+    --crit: #7d1a14;
+    --sans: "Ubuntu", "Segoe UI", "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+    --mono: "Ubuntu Mono", "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { background: var(--paper); color: var(--ink); font: 15px/1.5 var(--sans); }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  :focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  code, .mono { font-family: var(--mono); font-size: 0.95em; }
+
+  /* ---------- header ---------- */
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; padding: 12px 24px; background: var(--ink); color: #fff; }
+  @media (max-width: 640px) {
+    header { padding: 10px 16px; }
+    .brand span { display: none; }
+    .host { order: 3; width: 100%; margin-left: 0 !important; gap: 10px; }
+    header .quit { margin-left: auto; }
+  }
+  .brand { display: flex; align-items: baseline; gap: 10px; }
+  .brand b { font-size: 20px; letter-spacing: 0.2px; }
+  .brand span { color: #b9c4d0; font-size: 13px; }
+  .host { margin-left: auto; display: flex; gap: 16px; font-size: 13px; color: #d8e0e8; flex-wrap: wrap; }
+  .host strong { color: #fff; font-weight: 500; }
+  .pill { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 500; }
+  .pill.ok { background: #2e7d4f; color: #fff; }
+  .pill.no { background: #a35f00; color: #fff; }
+  header .quit { background: transparent; border: 1px solid #6b7a8b; color: #fff; border-radius: 6px; padding: 4px 12px; cursor: pointer; }
+  header .quit:hover { border-color: #fff; }
+
+  /* ---------- layout ---------- */
+  .layout { display: grid; grid-template-columns: 340px 1fr; gap: 20px; padding: 20px 24px 40px; max-width: 1440px; margin: 0 auto; }
+  @media (max-width: 960px) { .layout { grid-template-columns: 1fr; } }
+  .sheet { background: var(--sheet); border: 1px solid var(--rule); border-radius: 10px; }
+
+  /* ---------- setup rail ---------- */
+  aside.sheet { padding: 20px; align-self: start; position: sticky; top: 16px; }
+  @media (max-width: 960px) { aside.sheet { position: static; } }
+  aside h2 { margin: 0 0 4px; font-size: 17px; }
+  aside .hint { margin: 0 0 16px; color: var(--ink-soft); font-size: 13px; }
+  .field { margin-bottom: 16px; }
+  .field > label, .field > .label { display: block; font-weight: 500; font-size: 14px; margin-bottom: 6px; }
+  .field small { display: block; color: var(--ink-soft); font-size: 12.5px; margin-top: 4px; }
+  input[type=text], input[type=number], select, textarea {
+    width: 100%; padding: 8px 10px; border: 1px solid var(--rule); border-radius: 6px; background: #fff;
+  }
+  textarea { min-height: 84px; resize: vertical; font-family: var(--mono); font-size: 13px; }
+  input:hover, select:hover, textarea:hover { border-color: #9aa8b6; }
+  .row2 { display: grid; grid-template-columns: 1fr 96px; gap: 8px; }
+  .remote { border-left: 3px solid var(--blue); padding-left: 12px; margin-bottom: 16px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { border: 1px solid var(--rule); background: #fff; border-radius: 16px; padding: 4px 10px; font-size: 13px; cursor: pointer; }
+  .chip[aria-pressed=true] { background: var(--blue-wash); border-color: var(--blue); color: var(--blue); font-weight: 500; }
+  .chip .n { color: var(--ink-soft); margin-left: 4px; }
+  .chip[aria-pressed=true] .n { color: var(--blue); }
+  .checkline { display: flex; align-items: center; gap: 8px; font-size: 14px; margin: 6px 0; }
+  .checkline input { width: 16px; height: 16px; accent-color: var(--blue); }
+  .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+  .btn { border-radius: 6px; padding: 10px 14px; font-weight: 500; cursor: pointer; border: 1px solid var(--rule); background: #fff; }
+  .btn:hover:not(:disabled) { border-color: var(--ink-soft); }
+  .btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .btn.primary:hover:not(:disabled) { background: #1c4688; }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .stop { width: 100%; margin-top: 10px; padding: 14px; font-size: 16px; font-weight: 700; border-radius: 8px;
+          border: 2px solid var(--fail); background: #fff; color: var(--fail); cursor: pointer; }
+  .stop:not(:disabled) { background: var(--fail); color: #fff; }
+  .stop:disabled { opacity: 0.4; cursor: not-allowed; }
+  .killnote { font-size: 12.5px; color: var(--ink-soft); margin: 8px 0 0; }
+
+  /* ---------- tabs ---------- */
+  main { min-width: 0; }
+  nav.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--rule); margin-bottom: 16px; overflow-x: auto; }
+  nav.tabs button { border: 0; background: none; padding: 10px 14px; cursor: pointer; color: var(--ink-soft); font-weight: 500;
+                    border-bottom: 3px solid transparent; margin-bottom: -1px; white-space: nowrap; }
+  nav.tabs button[aria-selected=true] { color: var(--ink); border-bottom-color: var(--blue); }
+  nav.tabs .count { background: var(--skip-wash); border-radius: 10px; padding: 0 7px; margin-left: 6px; font-size: 12px; }
+  section[role=tabpanel] { display: none; }
+  section[role=tabpanel].active { display: block; }
+  h3 { font-size: 16px; margin: 0 0 12px; }
+  .panel { padding: 20px; margin-bottom: 16px; }
+
+  /* ---------- empty + progress ---------- */
+  .empty { padding: 40px 24px; text-align: center; color: var(--ink-soft); }
+  .empty strong { display: block; color: var(--ink); font-size: 18px; margin-bottom: 6px; }
+  .progress { height: 10px; background: var(--skip-wash); border-radius: 5px; overflow: hidden; margin: 12px 0 8px; }
+  .progress > div { height: 100%; width: 0; background: var(--blue); transition: width 0.2s; }
+  .progress.aborted > div { background: var(--fail); }
+  .runmeta { display: flex; justify-content: space-between; font-size: 13px; color: var(--ink-soft); }
+  .feed { list-style: none; margin: 12px 0 0; padding: 0; max-height: 300px; overflow-y: auto; border-top: 1px solid var(--rule); }
+  .feed li { display: grid; grid-template-columns: 64px 70px 1fr; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--skip-wash); font-size: 14px; }
+
+  /* ---------- status badges ---------- */
+  .st { display: inline-block; min-width: 52px; text-align: center; padding: 1px 6px; border-radius: 4px; font-size: 12px; font-weight: 700; }
+  .st.PASS { background: var(--pass-wash); color: var(--pass); }
+  .st.FAIL { background: var(--fail-wash); color: var(--fail); }
+  .st.WARN { background: var(--warn-wash); color: var(--warn); }
+  .st.SKIP { background: var(--skip-wash); color: var(--skip); }
+  .st.ERROR { background: #efe3f6; color: #6a2c8a; }
+  .sev { font-size: 12.5px; font-weight: 500; }
+  .sev.CRITICAL { color: var(--crit); } .sev.HIGH { color: var(--fail); } .sev.MEDIUM { color: var(--warn); }
+  .sev.LOW { color: var(--blue); } .sev.INFO { color: var(--skip); }
+
+  /* ---------- result summary ---------- */
+  .summary { display: grid; grid-template-columns: 190px 150px 1fr; gap: 24px; align-items: center; }
+  @media (max-width: 1100px) { .summary { grid-template-columns: 190px 1fr; } .summary > .verdictbox { grid-column: 1 / -1; } }
+  .riskcard { border-radius: 12px; padding: 16px 12px; text-align: center; color: #fff; }
+  .riskcard b { display: block; font-size: 40px; line-height: 1.1; }
+  .riskcard span { font-size: 13px; }
+  .lvl-Critical { background: #7d1a14; } .lvl-High { background: var(--fail); } .lvl-Medium { background: var(--warn); }
+  .lvl-Low { background: var(--blue); } .lvl-None { background: var(--pass); }
+  .hbars { display: grid; grid-template-columns: minmax(120px, auto) 1fr 52px; gap: 8px 10px; align-items: center; font-size: 13.5px; }
+  .hbars .track { height: 10px; background: var(--skip-wash); border-radius: 5px; overflow: hidden; }
+  .hbars .track i { display: block; height: 100%; background: var(--blue); }
+  .hbars .pct { text-align: right; font-variant-numeric: tabular-nums; }
+  .hbars .sub { grid-column: 1 / -1; margin-top: -6px; font-size: 12px; color: var(--ink-soft); }
+  table.mini td, table.mini th { padding: 5px 8px; }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  .chart { width: 100%; height: auto; display: block; }
+  .legend { display: flex; gap: 16px; font-size: 13px; color: var(--ink-soft); margin: 4px 0 12px; }
+  .legend i { display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin-right: 6px; }
+  @media (max-width: 640px) { .summary { grid-template-columns: 1fr; } }
+  .gauge { position: relative; width: 180px; height: 180px; }
+  .gauge svg { width: 180px; height: 180px; transform: rotate(-90deg); }
+  .gauge .val { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
+  .gauge .grade { font-size: 52px; font-weight: 700; line-height: 1; }
+  .gauge .score { font-size: 14px; color: var(--ink-soft); }
+  .tally { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin: 12px 0 0; }
+  @media (max-width: 640px) { .tally { grid-template-columns: repeat(3, 1fr); } }
+  .tally div { border: 1px solid var(--rule); border-radius: 8px; padding: 8px 10px; }
+  .tally b { display: block; font-size: 22px; }
+  .tally span { font-size: 12.5px; color: var(--ink-soft); }
+  .verdict { font-size: 17px; margin: 0 0 4px; }
+  .abortbanner { background: var(--fail-wash); color: var(--fail); border: 1px solid #e9b4b0; padding: 10px 14px; border-radius: 8px; margin-bottom: 12px; font-weight: 500; }
+
+  /* ---------- lifecycle strip (the signature element) ---------- */
+  .lifecycle { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0; margin-top: 4px; }
+  @media (max-width: 760px) { .lifecycle { grid-template-columns: 1fr; } }
+  .phase { position: relative; background: none; border: 1px solid var(--rule); border-left-width: 0; text-align: left;
+           padding: 14px 14px 12px 22px; cursor: pointer; min-height: 120px; display: flex; flex-direction: column; }
+  .phase:first-child { border-left-width: 1px; border-radius: 8px 0 0 8px; padding-left: 14px; }
+  .phase:last-child { border-radius: 0 8px 8px 0; }
+  .phase:not(:last-child)::after { content: ""; position: absolute; right: -9px; top: 50%; width: 16px; height: 16px; background: var(--sheet);
+           border-top: 1px solid var(--rule); border-right: 1px solid var(--rule); transform: translateY(-50%) rotate(45deg); z-index: 1; }
+  .phase:hover { background: var(--blue-wash); }
+  .phase:hover::after { background: var(--blue-wash); }
+  .phase .step { font-size: 12px; color: var(--ink-soft); }
+  .phase .name { display: block; font-weight: 700; font-size: 14.5px; margin: 2px 0 8px; }
+  .phase .bar { display: flex; margin-top: auto; height: 8px; border-radius: 4px; overflow: hidden; background: var(--skip-wash); }
+  .phase .bar i { display: block; height: 100%; }
+  .phase .nums { font-size: 12.5px; color: var(--ink-soft); margin-top: 6px; }
+  .phase .nums b { color: var(--fail); font-weight: 700; }
+  @media (max-width: 760px) {
+    .phase, .phase:first-child, .phase:last-child { border-left-width: 1px; border-top-width: 0; border-radius: 0; padding-left: 14px; min-height: 0; }
+    .phase:first-child { border-top-width: 1px; border-radius: 8px 8px 0 0; }
+    .phase:last-child { border-radius: 0 0 8px 8px; }
+    .phase::after { display: none; }
+  }
+
+  /* ---------- fixes, drift, reports ---------- */
+  .fixes { list-style: none; padding: 0; margin: 0; counter-reset: fix; }
+  .fixes li { counter-increment: fix; display: grid; grid-template-columns: 28px 1fr; gap: 10px; padding: 10px 0; border-top: 1px solid var(--skip-wash); }
+  .fixes li::before { content: counter(fix); display: grid; place-content: center; width: 24px; height: 24px; border-radius: 50%;
+                      background: var(--ink); color: #fff; font-size: 13px; font-weight: 700; }
+  .fixes .t { font-weight: 500; }
+  .cmd { display: flex; gap: 8px; align-items: flex-start; margin-top: 4px; }
+  .cmd code { flex: 1; background: var(--paper); padding: 4px 8px; border-radius: 4px; white-space: pre-wrap; word-break: break-word; }
+  .copy { border: 1px solid var(--rule); background: #fff; border-radius: 4px; font-size: 12px; padding: 3px 8px; cursor: pointer; white-space: nowrap; }
+  .twocol { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 1100px) { .twocol { grid-template-columns: 1fr; } }
+  .drift li { margin: 4px 0; font-size: 14px; }
+  .drift .new { color: var(--fail); font-weight: 700; } .drift .fixed { color: var(--pass); font-weight: 700; }
+  .files { display: flex; flex-wrap: wrap; gap: 8px; }
+  .files a { text-decoration: none; color: var(--blue); border: 1px solid var(--rule); border-radius: 6px; padding: 6px 10px; font-size: 14px; }
+  .files a:hover { border-color: var(--blue); }
+  .label-conf { font-size: 12.5px; color: var(--fail); margin-top: 10px; }
+
+  /* ---------- findings table ---------- */
+  .filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+  .filters input[type=search] { flex: 1 1 220px; padding: 8px 10px; border: 1px solid var(--rule); border-radius: 6px; }
+  .filters select { width: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: left; font-size: 12.5px; color: var(--ink-soft); font-weight: 500; padding: 8px; border-bottom: 1px solid var(--rule); }
+  td { padding: 8px; border-bottom: 1px solid var(--skip-wash); vertical-align: top; }
+  tr.item { cursor: pointer; }
+  tr.item:hover td { background: #f6f8fa; }
+  tr.item[aria-expanded=true] td { background: var(--blue-wash); }
+  tr.detail td { background: #fafbfc; padding: 12px 16px 16px; }
+  .dl { display: grid; grid-template-columns: 110px 1fr; gap: 6px 12px; font-size: 14px; }
+  .dl dt { color: var(--ink-soft); }
+  .dl dd { margin: 0; word-break: break-word; }
+  .muted { color: var(--ink-soft); }
+  .tablewrap { overflow-x: auto; }
+  td.mono { white-space: nowrap; }
+
+  /* ---------- rules ---------- */
+  pre.disclaimer { white-space: pre-wrap; font-family: var(--mono); font-size: 13px; background: var(--paper); padding: 14px; border-radius: 8px; margin: 0; }
+  .rules ol, .rules ul { padding-left: 20px; margin: 6px 0 14px; }
+  .rules li { margin: 4px 0; }
+
+  /* ---------- modals + toast ---------- */
+  .backdrop { position: fixed; inset: 0; background: rgba(28, 39, 51, 0.6); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 20; }
+  .backdrop.open { display: flex; }
+  .modal { background: #fff; border-radius: 12px; max-width: 680px; width: 100%; max-height: 92vh; overflow-y: auto; padding: 24px; }
+  .modal h2 { margin: 0 0 12px; font-size: 20px; }
+  .modal .foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  .phrase { width: 100%; padding: 10px 12px; font-size: 16px; border: 2px solid var(--rule); border-radius: 6px; font-family: var(--mono); }
+  .phrase.good { border-color: var(--pass); }
+  .targetbox { background: var(--paper); border-radius: 8px; padding: 10px 14px; margin: 12px 0; }
+  .toast { position: fixed; bottom: 20px; right: 20px; background: var(--ink); color: #fff; padding: 10px 18px;
+           border-radius: 8px; max-width: 90vw; z-index: 30; display: none; }
+  .toast.err { background: var(--fail); }
+  .toast.show { display: block; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><b>SysAudit</b><span id="ver">Linux &amp; Windows security configuration auditor</span></div>
+  <div class="host" id="hostinfo" aria-live="polite"></div>
+  <button class="quit" id="quitBtn" type="button">Close GUI</button>
+</header>
+
+<div class="layout">
+  <!-- ================= setup rail ================= -->
+  <aside class="sheet" aria-labelledby="setupTitle">
+    <h2 id="setupTitle">Set up the audit</h2>
+    <p class="hint">Read-only: SysAudit never changes the system it checks.</p>
+
+    <div class="field">
+      <label for="target">Target</label>
+      <input type="text" id="target" value="localhost" autocomplete="off" spellcheck="false">
+      <small>localhost is the safe default. Any other host must be in the scope list.</small>
+      <small id="targetNote" style="color:var(--blue)"></small>
+    </div>
+
+    <div class="remote" id="remoteBox" hidden>
+      <div class="field">
+        <label for="scope">Authorised scope</label>
+        <textarea id="scope" spellcheck="false" placeholder="192.168.56.0/24&#10;!192.168.56.1&#10;ubuntu-lab.local"></textarea>
+        <small>One host, IP or CIDR per line. Start a line with ! to exclude it.
+          <label class="checkline" style="display:inline"><input type="file" id="scopeFile" accept=".txt" class="sr-only">
+          <a href="#" id="scopeLoad">Load a scope file</a></label></small>
+      </div>
+      <div class="field">
+        <span class="label">SSH login (key-based only)</span>
+        <div class="row2">
+          <input type="text" id="sshUser" placeholder="user, e.g. auditor" aria-label="SSH user">
+          <input type="number" id="sshPort" value="22" min="1" max="65535" aria-label="SSH port">
+        </div>
+      </div>
+    </div>
+
+    <div class="field">
+      <span class="label" id="catLabel">Categories</span>
+      <div class="chips" id="cats" role="group" aria-labelledby="catLabel"></div>
+      <small>None selected means all categories.</small>
+    </div>
+
+    <div class="field">
+      <label for="minSev">Show checks from severity</label>
+      <select id="minSev">
+        <option value="INFO">All (INFO and above)</option>
+        <option value="LOW">LOW and above</option>
+        <option value="MEDIUM">MEDIUM and above</option>
+        <option value="HIGH">HIGH and above</option>
+        <option value="CRITICAL">CRITICAL only</option>
+      </select>
+    </div>
+
+    <div class="field">
+      <label for="compare">Compare with an earlier audit</label>
+      <select id="compare"><option value="">No comparison</option></select>
+      <small>Shows new and fixed problems (configuration drift).</small>
+    </div>
+
+    <div class="field">
+      <span class="label">Options</span>
+      <label class="checkline"><input type="checkbox" id="save" checked> Save reports and remediation guide</label>
+      <label class="checkline"><input type="checkbox" id="slow"> Slow pace for demos</label>
+      <div class="row2" style="align-items:center;margin-top:6px">
+        <label for="maxRun" style="font-size:14px">Stop automatically after (seconds)</label>
+        <input type="number" id="maxRun" min="1" max="3600" placeholder="off">
+      </div>
+    </div>
+
+    <div class="actions">
+      <button class="btn" id="dryBtn" type="button">Preview checks</button>
+      <button class="btn primary" id="startBtn" type="button">Start audit</button>
+    </div>
+    <button class="stop" id="stopBtn" type="button" disabled>STOP AUDIT</button>
+    <p class="killnote">Kill switch: this button, Ctrl+C in the terminal, or create the file <code id="stopPath">output/STOP</code>. Partial results are saved and marked ABORTED.</p>
+  </aside>
+
+  <!-- ================= main ================= -->
+  <main>
+    <nav class="tabs" role="tablist" aria-label="Views">
+      <button role="tab" id="tab-dash" aria-controls="dash" aria-selected="true">Dashboard</button>
+      <button role="tab" id="tab-find" aria-controls="find" aria-selected="false">Findings<span class="count" id="findCount">0</span></button>
+      <button role="tab" id="tab-hist" aria-controls="hist" aria-selected="false">History</button>
+      <button role="tab" id="tab-lib" aria-controls="lib" aria-selected="false">Check library</button>
+      <button role="tab" id="tab-rules" aria-controls="rules" aria-selected="false">Rules &amp; legal</button>
+    </nav>
+
+    <!-- dashboard -->
+    <section role="tabpanel" id="dash" class="active" aria-labelledby="tab-dash">
+      <div class="sheet panel" id="idleBox">
+        <div class="empty"><strong>No audit has run yet</strong>
+          Choose a target on the left, then press Start audit. Use Preview checks to see exactly which files will be read first.</div>
+      </div>
+
+      <div class="sheet panel" id="runBox" hidden>
+        <h3 id="runTitle">Auditing</h3>
+        <div class="progress" id="prog"><div></div></div>
+        <div class="runmeta"><span id="runCount">0 of 0 checks</span><span id="runTime">0.0 s</span></div>
+        <ul class="feed" id="feed" aria-live="polite"></ul>
+      </div>
+
+      <div id="resultBox" hidden>
+        <div class="sheet panel">
+          <div id="abortBanner" class="abortbanner" hidden></div>
+          <div class="summary">
+            <div class="gauge" aria-hidden="true">
+              <svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" fill="none" stroke="#eceff2" stroke-width="12"/>
+                <circle id="ring" cx="60" cy="60" r="52" fill="none" stroke="#2457a6" stroke-width="12" stroke-linecap="round" stroke-dasharray="0 327"/></svg>
+              <div class="val"><div class="grade" id="grade">–</div><div class="score" id="score"></div></div>
+            </div>
+            <div class="riskcard" id="riskCard"><b id="riskNum">0</b><span id="riskTxt">Risk score / 100</span></div>
+            <div class="verdictbox">
+              <p class="verdict" id="verdict"></p>
+              <div class="muted" id="resMeta"></div>
+            </div>
+          </div>
+          <div class="tally" id="tally"></div>
+        </div>
+
+        <div class="sheet panel">
+          <h3>Results by attack lifecycle phase</h3>
+          <p class="muted" style="margin:-6px 0 12px;font-size:13.5px">Each phase shows the weaknesses an attacker would use at that stage. Select a phase to see its findings.</p>
+          <div class="lifecycle" id="lifecycle"></div>
+        </div>
+
+        <div class="twocol">
+          <div class="sheet panel">
+            <h3>Security summary</h3>
+            <table class="mini" style="margin-bottom:16px"><thead><tr><th>Open problems</th><th class="n">Fail</th><th class="n">Warn</th><th class="n">Total</th></tr></thead><tbody id="sevRows"></tbody></table>
+            <h3 style="font-size:14.5px">Compliance by category</h3>
+            <div class="hbars" id="catBars"></div>
+          </div>
+          <div class="sheet panel">
+            <h3>Compliance mapping</h3>
+            <p class="muted" style="margin:-6px 0 10px;font-size:13px">Checks are mapped to CIS Benchmark recommendations and NIST SP 800-53 controls. Compliance = (pass + half of warnings) ÷ assessed checks.</p>
+            <h3 style="font-size:14.5px">CIS Benchmark domains</h3>
+            <div class="hbars" id="cisBars" style="margin-bottom:16px"></div>
+            <h3 style="font-size:14.5px">NIST SP 800-53 families</h3>
+            <div class="hbars" id="nistBars"></div>
+          </div>
+        </div>
+
+        <div class="twocol">
+          <div class="sheet panel">
+            <h3>Fix these first</h3>
+            <ol class="fixes" id="fixes"></ol>
+          </div>
+          <div>
+            <div class="sheet panel" id="driftBox" hidden>
+              <h3>Changes since the earlier audit</h3>
+              <div id="drift" class="drift"></div>
+            </div>
+            <div class="sheet panel">
+              <h3>Reports and remediation</h3>
+              <div class="files" id="files"></div>
+              <p class="label-conf">Reports are confidential. They are stored only on this computer with owner-only permissions.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- findings -->
+    <section role="tabpanel" id="find" aria-labelledby="tab-find">
+      <div class="sheet panel">
+        <div class="filters">
+          <input type="search" id="q" placeholder="Search by ID, title or detail" aria-label="Search findings">
+          <select id="fStatus" aria-label="Filter by result">
+            <option value="">All results</option><option value="problems">Problems only (FAIL + WARN)</option>
+            <option>FAIL</option><option>WARN</option><option>PASS</option><option>SKIP</option><option>ERROR</option>
+          </select>
+          <select id="fSev" aria-label="Filter by severity"><option value="">All severities</option></select>
+          <select id="fCat" aria-label="Filter by category"><option value="">All categories</option></select>
+          <select id="fPhase" aria-label="Filter by lifecycle phase"><option value="">All phases</option></select>
+        </div>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Result</th><th>Severity</th><th class="n">Risk</th><th>ID</th><th>Check</th><th>Phase</th></tr></thead>
+            <tbody id="findRows"></tbody>
+          </table>
+        </div>
+        <p class="muted" id="findEmpty" style="padding:16px 8px">Run an audit to see findings here. Select a row to see the detail and the fix.</p>
+      </div>
+    </section>
+
+    <!-- history -->
+    <section role="tabpanel" id="hist" aria-labelledby="tab-hist">
+      <div class="sheet panel">
+        <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
+          <h3 style="margin:0">Audit history</h3>
+          <label for="histTarget" class="sr-only">Target</label>
+          <select id="histTarget" style="width:auto"></select>
+          <button class="btn" id="histRefresh" type="button" style="padding:6px 12px">Refresh</button>
+        </div>
+        <p class="muted" id="histTrend" style="margin:0 0 6px"></p>
+        <div class="legend"><span><i style="background:var(--blue)"></i>Compliance score</span><span><i style="background:var(--fail)"></i>Risk score</span></div>
+        <div id="histChart"></div>
+      </div>
+      <div class="sheet panel">
+        <div class="tablewrap"><table>
+          <thead><tr><th>Date</th><th>Target</th><th class="n">Score</th><th class="n">Grade</th><th class="n">Risk</th><th>Level</th><th class="n">Fail</th><th class="n">Warn</th><th>Reports</th></tr></thead>
+          <tbody id="histRows"></tbody>
+        </table></div>
+        <p class="muted" id="histEmpty" style="padding:12px 8px">No saved audits yet. Every audit with "Save reports" ticked is kept here.</p>
+      </div>
+    </section>
+
+    <!-- library -->
+    <section role="tabpanel" id="lib" aria-labelledby="tab-lib">
+      <div class="sheet panel">
+        <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
+          <h3 id="libTitle" style="margin:0">Checks</h3>
+          <label for="libPlat" class="sr-only">Platform</label>
+          <select id="libPlat" style="width:auto"><option value="">All platforms</option><option value="linux">Linux</option><option value="windows">Windows</option></select>
+        </div>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>ID</th><th>Platform</th><th>Severity</th><th>Check</th><th>Lifecycle phase</th><th>CIS reference</th><th>CIS domain</th><th>NIST</th></tr></thead>
+            <tbody id="libRows"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- rules -->
+    <section role="tabpanel" id="rules" aria-labelledby="tab-rules">
+      <div class="sheet panel">
+        <h3>Legal disclaimer</h3>
+        <pre class="disclaimer" id="discText2"></pre>
+      </div>
+      <div class="sheet panel rules">
+        <h3>Rules of Engagement</h3>
+        <strong>Authorised scope</strong>
+        <ul><li>This computer (localhost) and lab VMs owned by the group or provided by UniKL for the course.</li>
+          <li>Every remote host must be in the scope list and covered by written permission from its owner.</li>
+          <li>Never: production servers, other students' machines, cloud or public IPs.</li></ul>
+        <strong>Time windows</strong>
+        <ul><li>Lab audits during scheduled lab sessions or an agreed window (e.g. Mon–Fri, 09:00–17:00 MYT).</li>
+          <li>Use "Stop automatically after" so an audit cannot run outside the window.</li></ul>
+        <strong>Permitted</strong>
+        <ul><li>Reading configuration files, file metadata, kernel settings, process and port lists.</li></ul>
+        <strong>Prohibited</strong>
+        <ul><li>Exploiting a finding, changing or deleting files, restarting services.</li>
+          <li>Copying or cracking password hashes, or sharing reports outside the team and system owner.</li></ul>
+        <strong>Emergency stop</strong>
+        <ol><li>Press STOP AUDIT (or Ctrl+C in the terminal, or create the STOP file).</li>
+          <li>Tell the system owner or lab lecturer straight away.</li>
+          <li>Keep the ABORTED report as evidence and note what happened.</li>
+          <li>Do not restart until the owner agrees.</li></ol>
+        <strong>Responsible disclosure</strong>
+        <ul><li>Who: only the system owner or their security contact (the lab lecturer for lab VMs).</li>
+          <li>When: CRITICAL and HIGH findings within 24 hours, full report within 7 days, 90 days to fix.</li>
+          <li>How: a private, encrypted channel. Wider issues in Malaysia can be coordinated with MyCERT.</li></ul>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- startup disclaimer -->
+<div class="backdrop open" id="discModal" role="dialog" aria-modal="true" aria-labelledby="discTitle">
+  <div class="modal">
+    <h2 id="discTitle">Before you start</h2>
+    <pre class="disclaimer" id="discText">Loading…</pre>
+    <label class="checkline" style="margin-top:14px"><input type="checkbox" id="discAgree">
+      I have read this and will only audit systems I have written permission to audit.</label>
+    <div class="foot"><button class="btn primary" id="discOk" type="button" disabled>Continue</button></div>
+  </div>
+</div>
+
+<!-- start confirmation -->
+<div class="backdrop" id="confModal" role="dialog" aria-modal="true" aria-labelledby="confTitle">
+  <div class="modal">
+    <h2 id="confTitle">Confirm authorisation</h2>
+    <p>You are about to audit:</p>
+    <div class="targetbox"><strong id="confTarget"></strong><div class="muted" id="confDetail"></div></div>
+    <p>Under the Computer Crimes Act 1997, accessing a computer without permission is an offence. Type the phrase below to confirm you have written permission for this target.</p>
+    <label for="phrase" class="sr-only">Authorisation phrase</label>
+    <input class="phrase" id="phrase" type="text" autocomplete="off" spellcheck="false">
+    <small class="muted" id="phraseHint"></small>
+    <div class="foot">
+      <button class="btn" id="confCancel" type="button">Cancel</button>
+      <button class="btn primary" id="confGo" type="button" disabled>Start audit</button>
+    </div>
+  </div>
+</div>
+
+<!-- dry run -->
+<div class="backdrop" id="dryModal" role="dialog" aria-modal="true" aria-labelledby="dryTitle">
+  <div class="modal">
+    <h2 id="dryTitle">Preview: nothing has been read</h2>
+    <p class="muted" id="dryMeta"></p>
+    <div class="tablewrap"><table><thead><tr><th>ID</th><th>Check</th><th>Reads</th></tr></thead><tbody id="dryRows"></tbody></table></div>
+    <div class="foot"><button class="btn primary" id="dryClose" type="button">Close</button></div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="assertive"></div>
+
+<script>
+"use strict";
+const TOKEN = new URLSearchParams(location.search).get("t") || "";
+const $ = (id) => document.getElementById(id);
+const S = { info: null, chipPlatform: null, cats: new Set(), findings: [], result: null, saved: [], polling: null, since: 0, expanded: new Set(), phaseFilter: "" };
+const PHASE_ORDER = ["recon", "scan", "vuln", "persist", "tracks"];
+const PHASE_SHORT = { recon: "Reconnaissance", scan: "Scanning & enumeration", vuln: "Gaining access", persist: "Maintaining access", tracks: "Covering tracks" };
+
+/* Build DOM safely: every text goes through textContent, never innerHTML,
+   because finding details can contain file names from the audited system. */
+function el(tag, attrs, ...kids) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === "class") node.className = v;
+    else if (k === "text") node.textContent = v;
+    else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+    else node.setAttribute(k, v === true ? "" : v);
+  }
+  for (const kid of kids.flat()) if (kid !== null && kid !== undefined) node.append(kid instanceof Node ? kid : String(kid));
+  return node;
+}
+
+async function api(path, body) {
+  const opts = { headers: { "X-SysAudit-Token": TOKEN } };
+  if (body !== undefined) { opts.method = "POST"; opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
+  let res;
+  try { res = await fetch(path, opts); } catch (e) { throw new Error("The SysAudit GUI server is not running. Start it again with: python3 -m sysaudit --gui"); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  return data;
+}
+
+let toastTimer;
+function toast(msg, isErr) {
+  const t = $("toast"); t.textContent = msg; t.className = "toast show" + (isErr ? " err" : "");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.className = "toast", isErr ? 7000 : 3500);
+}
+
+/* ---------------- start-up ---------------- */
+async function init() {
+  if (!TOKEN) { $("discText").textContent = "This page needs the secret link printed in the terminal (it ends with ?t=...)."; return; }
+  try { S.info = await api("/api/info"); } catch (e) { $("discText").textContent = e.message; return; }
+  const I = S.info;
+  $("discText").textContent = I.disclaimer; $("discText2").textContent = I.disclaimer;
+  $("ver").textContent = `v${I.version}, Linux and Windows security configuration auditor`;
+  $("stopPath").textContent = I.output_dir.replace(/\/$/, "") + "/STOP";
+  const win = I.local_platform === "windows";
+  const host = $("hostinfo"); host.replaceChildren(
+    el("span", {}, "Host ", el("strong", { text: I.hostname })),
+    el("span", {}, "System ", el("strong", { text: win ? "Windows" : I.local_platform === "linux" ? "Linux" : I.platform })),
+    el("span", {}, el("span", { class: "pill " + (I.is_root ? "ok" : "no"),
+      text: I.is_root ? (win ? "running as Administrator" : "running as root")
+                      : (win ? "not Administrator: some checks will be skipped" : "not root: some checks will be skipped") })));
+  if (I.local_platform === "unsupported") toast("This computer is not Linux or Windows. Local audits are disabled; audit an in-scope Linux host over SSH instead.", true);
+  renderChips();
+  // filters
+  for (const s of I.severities) $("fSev").append(el("option", { value: s, text: s }));
+  for (const c of [...new Set([...Object.keys(I.categories.linux), ...Object.keys(I.categories.windows)])].sort()) $("fCat").append(el("option", { value: c, text: c }));
+  for (const p of PHASE_ORDER) $("fPhase").append(el("option", { value: p, text: I.phases[p] }));
+  fillReports(I.reports);
+  if (I.local_platform === "windows" || I.local_platform === "linux") $("libPlat").value = I.local_platform;
+  renderLibrary();
+}
+
+function fillReports(list) {
+  S.reports = list;
+  const sel = $("compare"), keep = sel.value;
+  sel.replaceChildren(el("option", { value: "", text: "No comparison" }),
+    el("option", { value: "__last__", text: "Latest earlier audit of the same target" }),
+    ...list.filter(r => !r.aborted).map(r => el("option", { value: r.name, text: `${r.started}, ${r.target}, score ${r.score ?? "N/A"} (${r.grade})` })));
+  sel.value = keep;
+  const ht = $("histTarget"), keepT = ht.value;
+  const targets = [...new Set(list.map(r => r.target))];
+  ht.replaceChildren(el("option", { value: "", text: "All targets" }), ...targets.map(t => el("option", { value: t, text: t })));
+  if (targets.includes(keepT)) ht.value = keepT; else if (targets.length === 1) ht.value = targets[0];
+  renderHistory();
+}
+
+function targetPlatform() {
+  return isLocal($("target").value) ? S.info.local_platform : "linux";
+}
+
+function renderChips() {
+  const plat = targetPlatform();
+  if (plat === S.chipPlatform) return;
+  S.chipPlatform = plat; S.cats.clear();
+  const cats = S.info.categories[plat] || {};
+  $("cats").replaceChildren(...Object.entries(cats).map(([c, n]) =>
+    el("button", { class: "chip", type: "button", "aria-pressed": "false", "data-cat": c, onclick: (e) => toggleCat(e.currentTarget) }, c, el("span", { class: "n", text: n }))));
+  const total = Object.values(cats).reduce((a, b) => a + b, 0);
+  $("targetNote").textContent = plat === "windows" ? `Audits this Windows computer (${total} Windows checks).`
+    : plat === "linux" ? (isLocal($("target").value) ? `Audits this Linux computer (${total} Linux checks).` : `Audits a remote Linux host over SSH (${total} Linux checks).`)
+    : "Local audits are not supported on this system.";
+}
+
+function toggleCat(btn) {
+  const c = btn.dataset.cat, on = btn.getAttribute("aria-pressed") !== "true";
+  btn.setAttribute("aria-pressed", String(on)); on ? S.cats.add(c) : S.cats.delete(c);
+}
+
+function isLocal(t) {
+  t = t.trim().toLowerCase();
+  return ["localhost", "127.0.0.1", "::1", "localhost.localdomain"].includes(t) || (S.info && t === S.info.hostname.toLowerCase());
+}
+$("target").addEventListener("input", () => { $("remoteBox").hidden = isLocal($("target").value); if (S.info) renderChips(); });
+$("scopeLoad").addEventListener("click", (e) => { e.preventDefault(); $("scopeFile").click(); });
+$("scopeFile").addEventListener("change", async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  if (f.size > 32000) { toast("That scope file is too large.", true); return; }
+  $("scope").value = await f.text(); toast(`Loaded ${f.name}`);
+});
+
+/* ---------------- disclaimer ---------------- */
+$("discAgree").addEventListener("change", (e) => { $("discOk").disabled = !e.target.checked || !S.info; });
+$("discOk").addEventListener("click", () => { $("discModal").classList.remove("open"); $("target").focus(); });
+
+/* ---------------- tabs ---------------- */
+document.querySelectorAll('[role=tab]').forEach(tab => tab.addEventListener("click", () => showTab(tab.id)));
+function showTab(id) {
+  document.querySelectorAll('[role=tab]').forEach(t => t.setAttribute("aria-selected", String(t.id === id)));
+  document.querySelectorAll('[role=tabpanel]').forEach(p => p.classList.toggle("active", p.getAttribute("aria-labelledby") === id));
+}
+
+/* ---------------- request body ---------------- */
+function params() {
+  return {
+    target: $("target").value.trim() || "localhost", scope: $("scope").value,
+    ssh_user: $("sshUser").value.trim(), ssh_port: Number($("sshPort").value) || 22,
+    categories: [...S.cats], min_severity: $("minSev").value, compare: $("compare").value,
+    save: $("save").checked, slow: $("slow").checked, max_runtime: $("maxRun").value,
+  };
+}
+
+/* ---------------- dry run ---------------- */
+$("dryBtn").addEventListener("click", async () => {
+  try {
+    const r = await api("/api/dryrun", params());
+    $("dryMeta").textContent = `Target ${r.target} (${r.mode}, ${r.platform === "windows" ? "Windows" : "Linux"} checks). ${r.checks.length} checks would run. All are read-only.`;
+    $("dryRows").replaceChildren(...r.checks.map(c => el("tr", {}, el("td", { class: "mono", text: c.id }), el("td", { text: c.title }), el("td", { class: "mono muted", text: c.reads.join(", ") }))));
+    openModal("dryModal", "dryClose");
+  } catch (e) { toast(e.message, true); }
+});
+$("dryClose").addEventListener("click", () => closeModal("dryModal"));
+
+/* ---------------- start flow ---------------- */
+$("startBtn").addEventListener("click", async () => {
+  const p = params();
+  try { await api("/api/dryrun", p); } catch (e) { toast(e.message, true); return; }  // scope check first, before asking for the phrase
+  $("confTarget").textContent = p.target;
+  $("confDetail").textContent = isLocal(p.target) ? "This computer (local audit)" : `Remote host over SSH${p.ssh_user ? " as " + p.ssh_user : ""}, port ${p.ssh_port}`;
+  $("phrase").value = ""; $("phrase").classList.remove("good"); $("confGo").disabled = true;
+  $("phraseHint").textContent = `Type: ${S.info.phrase}`;
+  openModal("confModal", "phrase");
+});
+$("phrase").addEventListener("input", (e) => {
+  const ok = e.target.value.trim().toUpperCase() === S.info.phrase;
+  e.target.classList.toggle("good", ok); $("confGo").disabled = !ok;
+});
+$("phrase").addEventListener("keydown", (e) => { if (e.key === "Enter" && !$("confGo").disabled) $("confGo").click(); });
+$("confCancel").addEventListener("click", () => closeModal("confModal"));
+$("confGo").addEventListener("click", async () => {
+  const p = params(); p.confirm = $("phrase").value;
+  closeModal("confModal");
+  try {
+    const r = await api("/api/start", p);
+    if (r.warning) toast(r.warning, true);
+    beginRun(r.total, p.target);
+  } catch (e) { toast(e.message, true); }
+});
+
+function openModal(id, focusId) { $(id).classList.add("open"); setTimeout(() => $(focusId).focus(), 0); }
+function closeModal(id) { $(id).classList.remove("open"); }
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  for (const id of ["confModal", "dryModal"]) if ($(id).classList.contains("open")) closeModal(id);
+});
+
+/* ---------------- running ---------------- */
+function setRunning(on) {
+  $("startBtn").disabled = on; $("dryBtn").disabled = on; $("stopBtn").disabled = !on;
+  document.querySelectorAll("aside input, aside select, aside textarea, .chip").forEach(x => x.disabled = on);
+}
+
+function beginRun(total, target) {
+  S.findings = []; S.since = 0; S.result = null; S.expanded.clear(); S.phaseFilter = "";
+  $("idleBox").hidden = true; $("resultBox").hidden = true; $("runBox").hidden = false;
+  $("runTitle").textContent = `Auditing ${target}`; $("prog").className = "progress";
+  $("feed").replaceChildren(); $("runCount").textContent = `0 of ${total} checks`;
+  showTab("tab-dash"); setRunning(true); renderFindings();
+  clearInterval(S.polling); S.polling = setInterval(poll, 250); poll();
+}
+
+async function poll() {
+  let s;
+  try { s = await api(`/api/status?since=${S.since}`); } catch (e) { clearInterval(S.polling); setRunning(false); toast(e.message, true); return; }
+  if (s.findings.length) {
+    S.findings.push(...s.findings); S.since += s.findings.length;
+    for (const f of s.findings) {
+      $("feed").prepend(el("li", {}, el("span", { class: "st " + f.status, text: f.status }), el("span", { class: "mono", text: f.check_id }), el("span", { text: f.title })));
+    }
+    renderFindings();
+  }
+  const pct = s.total ? Math.round(100 * s.done / s.total) : 0;
+  $("prog").firstElementChild.style.width = pct + "%";
+  $("runCount").textContent = `${s.done} of ${s.total} checks`;
+  $("runTime").textContent = `${s.elapsed.toFixed(1)} s`;
+  if (s.state === "running") return;
+  clearInterval(S.polling); setRunning(false);
+  if (s.state === "error") { $("runTitle").textContent = "Audit could not run"; toast(s.error, true); $("prog").className = "progress aborted"; return; }
+  S.result = s.result; S.saved = s.saved;
+  $("runBox").hidden = true; renderResult();
+  try { const h = await api("/api/history"); fillReports(h.reports); } catch (e) { /* keep old list */ }
+  toast(s.state === "aborted" ? "Audit stopped. Partial results were saved." : "Audit finished.");
+}
+
+$("stopBtn").addEventListener("click", async () => {
+  try { await api("/api/stop", {}); $("runTitle").textContent = "Stopping after the current check…"; $("prog").className = "progress aborted"; }
+  catch (e) { toast(e.message, true); }
+});
+
+/* ---------------- results ---------------- */
+function renderResult() {
+  const R = S.result; $("resultBox").hidden = false;
+  const score = R.score;
+  $("grade").textContent = R.grade; $("score").textContent = score === null ? "no score" : `${score} / 100`;
+  const colour = R.grade === "A" || R.grade === "B" ? "#2e7d4f" : R.grade === "C" ? "#a35f00" : R.grade === "N/A" ? "#6b7682" : "#b3261e";
+  $("ring").setAttribute("stroke", colour);
+  $("ring").setAttribute("stroke-dasharray", `${(score || 0) / 100 * 326.7} 327`);
+  const c = R.counts, problems = c.FAIL + c.WARN, sm = R.summary;
+  $("riskCard").className = "riskcard lvl-" + R.risk_level;
+  $("riskNum").textContent = R.risk_score;
+  $("riskTxt").textContent = `Risk score / 100, ${R.risk_level} risk`;
+  $("verdict").textContent = R.aborted ? "Partial audit" : problems === 0 ? "No problems found" :
+    `${problems} problem${problems === 1 ? "" : "s"} found on ${R.target}`;
+  $("resMeta").textContent = `Started ${R.started}, took ${R.duration_seconds} s, ${R.mode} audit${R.is_root ? "" : ", not run as root"}`;
+  $("tally").replaceChildren(
+    el("div", {}, el("b", { text: sm.total }), el("span", { text: "checks run" })),
+    el("div", {}, el("b", { text: sm.pass_rate === null ? "N/A" : sm.pass_rate + "%" }), el("span", { text: "pass rate" })),
+    ...[["FAIL", "failed"], ["WARN", "warnings"], ["PASS", "passed"]].map(([k, label]) =>
+      el("div", {}, el("b", { style: `color:var(--${k.toLowerCase()})`, text: c[k] }), el("span", { text: label }))),
+    el("div", {}, el("b", { style: "color:var(--skip)", text: c.SKIP + c.ERROR }), el("span", { text: "skipped / error" })));
+  const ab = $("abortBanner"); ab.hidden = !R.aborted; ab.textContent = R.aborted ? `ABORTED: ${R.aborted}. These are partial results.` : "";
+  renderLifecycle(); renderSummary(); renderCompliance(); renderFixes(); renderDrift(); renderFiles();
+}
+
+function hbars(boxId, groups, labelFn) {
+  $(boxId).replaceChildren(...Object.entries(groups).flatMap(([key, g]) => {
+    const pct = g.compliance;
+    const colour = pct === null ? "var(--skip)" : pct >= 80 ? "var(--pass)" : pct >= 60 ? "var(--warn)" : "var(--fail)";
+    return [el("span", { text: labelFn ? labelFn(key, g) : key }),
+      el("span", { class: "track", role: "img", "aria-label": `${pct ?? "n/a"} percent` }, el("i", { style: `width:${pct || 0}%;background:${colour}` })),
+      el("span", { class: "pct", text: pct === null ? "n/a" : pct + "%" }),
+      el("span", { class: "sub", text: `${g.PASS} pass, ${g.FAIL} fail, ${g.WARN} warn, ${g.SKIP} skipped` })];
+  }));
+}
+
+function renderSummary() {
+  const sb = S.result.severity_breakdown;
+  $("sevRows").replaceChildren(...["CRITICAL", "HIGH", "MEDIUM", "LOW"].map(sev => el("tr", {},
+    el("td", {}, el("span", { class: "sev " + sev, text: sev })), el("td", { class: "n", text: sb[sev].FAIL }),
+    el("td", { class: "n", text: sb[sev].WARN }), el("td", { class: "n", text: sb[sev].FAIL + sb[sev].WARN }))));
+  hbars("catBars", S.result.categories);
+}
+
+function renderCompliance() {
+  hbars("cisBars", S.result.compliance.cis);
+  hbars("nistBars", S.result.compliance.nist, (k, g) => `${k} ${g.name}`);
+}
+
+function renderLifecycle() {
+  const all = S.result.findings;
+  $("lifecycle").replaceChildren(...PHASE_ORDER.map((p, i) => {
+    const fs = all.filter(f => f.phase === p), n = (st) => fs.filter(f => f.status === st).length;
+    const fail = n("FAIL"), warn = n("WARN"), pass = n("PASS"), rest = fs.length - fail - warn - pass, tot = fs.length || 1;
+    const seg = (count, colour) => el("i", { style: `width:${100 * count / tot}%;background:${colour}` });
+    return el("button", { class: "phase", type: "button", title: `Show ${PHASE_SHORT[p]} findings`, onclick: () => { $("fPhase").value = p; $("fStatus").value = ""; renderFindings(); showTab("tab-find"); } },
+      el("span", { class: "step", text: `Step ${i + 1}` }),
+      el("span", { class: "name", text: PHASE_SHORT[p] }),
+      el("span", { class: "bar", role: "img", "aria-label": `${fail} fail, ${warn} warn, ${pass} pass` }, seg(fail, "var(--fail)"), seg(warn, "var(--warn)"), seg(pass, "var(--pass)"), seg(rest, "var(--skip-wash)")),
+      el("span", { class: "nums" }, fs.length ? el("span", {}, fail ? el("b", { text: `${fail} fail` }) : "0 fail", ` · ${warn} warn · ${pass} pass`) : "not checked"));
+  }));
+}
+
+function copyBtn(text) {
+  return el("button", { class: "copy", type: "button", onclick: async (e) => {
+    e.stopPropagation();
+    try { await navigator.clipboard.writeText(text); e.target.textContent = "Copied"; }
+    catch (err) { e.target.textContent = "Copy failed"; }
+    setTimeout(() => e.target.textContent = "Copy", 1500);
+  } }, "Copy");
+}
+
+function renderFixes() {
+  const byId = Object.fromEntries(S.result.findings.map(f => [f.check_id, f]));
+  const list = S.result.priority.map(id => byId[id]);
+  $("fixes").replaceChildren(...(list.length ? list.map(f => el("li", {}, el("div", {},
+    el("div", { class: "t" }, el("span", { class: "sev " + f.severity, text: f.severity }), " ", f.title,
+      el("span", { class: "muted", style: "font-weight:400;font-size:13px", text: `  risk ${f.risk_points} (${f.risk_level})` })),
+    el("div", { class: "muted", style: "font-size:13.5px", text: f.detail }),
+    el("div", { class: "cmd" }, el("code", { text: f.remediation }), copyBtn(f.remediation)))))
+    : [el("li", {}, el("div", { text: "Nothing to fix in the checks that ran." }))]));
+}
+
+function renderDrift() {
+  const d = S.result.drift; $("driftBox").hidden = !d; if (!d) return;
+  $("drift").replaceChildren(
+    el("p", { class: "muted", style: "margin:0 0 8px;font-size:13.5px", text: `Compared with ${d.baseline_date} (score ${d.baseline_score ?? "N/A"}).` }),
+    el("p", { style: "margin:0 0 8px" },
+      d.score_change === null ? "" : el("span", { style: `font-weight:700;color:var(--${d.score_change >= 0 ? "pass" : "fail"})`, text: `Score ${d.score_change >= 0 ? "+" : ""}${d.score_change}` }),
+      d.risk_change === null ? "" : el("span", { style: `margin-left:14px;font-weight:700;color:var(--${d.risk_change <= 0 ? "pass" : "fail"})`, text: `Risk ${d.risk_change >= 0 ? "+" : ""}${d.risk_change}` })),
+    el("ul", { style: "padding-left:18px;margin:0" },
+      ...d.new_issues.map(t => el("li", {}, el("span", { class: "new", text: "New " }), t)),
+      ...d.fixed.map(t => el("li", {}, el("span", { class: "fixed", text: "Fixed " }), t)),
+      el("li", { class: "muted", text: `${d.unchanged_issues} problem(s) unchanged` })));
+}
+
+function renderFiles() {
+  const box = $("files");
+  if (!S.saved.length) { box.replaceChildren(el("span", { class: "muted", text: "Reports were not saved for this audit." })); return; }
+  const link = (rel, dl) => `/api/report?path=${encodeURIComponent(rel)}&t=${encodeURIComponent(TOKEN)}${dl ? "&download=1" : ""}`;
+  box.replaceChildren(...S.saved.map(rel => reportLink(rel)),
+    el("div", { class: "muted", style: "width:100%;font-size:13px", text: `Folder: ${S.info.output_dir}/${S.saved[0].split("/")[0]}` }));
+}
+
+const FILE_LABEL = { "report.html": "Open HTML report", "report.json": "Download JSON", "report.txt": "Download TXT",
+  "remediation.md": "Remediation guide", "remediation.sh": "Fix script (review first)", "remediation.ps1": "Fix script (review first)" };
+function reportLink(rel, short) {
+  const name = rel.split("/").pop(), html = name === "report.html";
+  const href = `/api/report?path=${encodeURIComponent(rel)}&t=${encodeURIComponent(TOKEN)}${html ? "" : "&download=1"}`;
+  const text = short ? ({ "report.html": "HTML", "report.json": "JSON", "report.txt": "TXT", "remediation.md": "Guide", "remediation.sh": "Script", "remediation.ps1": "Script" })[name] : FILE_LABEL[name];
+  return el("a", { href, target: html ? "_blank" : null, rel: "noopener", text: text || name });
+}
+
+/* ---------------- history ---------------- */
+$("histTarget").addEventListener("input", renderHistory);
+$("histRefresh").addEventListener("click", async () => {
+  try { fillReports((await api("/api/history")).reports); toast("History refreshed."); } catch (e) { toast(e.message, true); }
+});
+const SVGNS = "http://www.w3.org/2000/svg";
+function svg(tag, attrs, ...kids) {
+  const n = document.createElementNS(SVGNS, tag);
+  for (const [k, v] of Object.entries(attrs || {})) n.setAttribute(k, v);
+  for (const kid of kids) n.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+  return n;
+}
+function renderHistory() {
+  const t = $("histTarget").value;
+  const rows = (S.reports || []).filter(r => !t || r.target === t);
+  $("histEmpty").hidden = rows.length > 0;
+  $("histRows").replaceChildren(...rows.map(r => el("tr", {},
+    el("td", { text: r.started }), el("td", { text: r.target }),
+    el("td", { class: "n", text: r.score ?? "N/A" }), el("td", { class: "n", text: r.grade }),
+    el("td", { class: "n", text: r.risk_score ?? "-" }), el("td", { text: (r.risk_level || "-") + (r.aborted ? " (aborted)" : "") }),
+    el("td", { class: "n", text: r.fail }), el("td", { class: "n", text: r.warn }),
+    el("td", { class: "files", style: "gap:6px" }, ...r.files.map(f => reportLink(`${r.name}/${f}`, true))))));
+  // chart: complete audits of ONE target, oldest -> newest
+  const box = $("histChart");
+  const pts = rows.filter(r => !r.aborted && r.score !== null).slice(0, 15).reverse();
+  if (!t && new Set(rows.map(r => r.target)).size > 1) { box.replaceChildren(el("p", { class: "muted", text: "Choose one target to see its trend chart." })); $("histTrend").textContent = ""; return; }
+  if (pts.length < 2) { box.replaceChildren(el("p", { class: "muted", text: "The trend chart appears after two or more complete audits of the same target." })); $("histTrend").textContent = ""; return; }
+  const W = 760, H = 240, L = 40, R = 16, T = 12, B = 34, step = (W - L - R) / (pts.length - 1);
+  const X = i => L + i * step, Y = v => T + (H - T - B) * (1 - v / 100);
+  const g = svg("svg", { viewBox: `0 0 ${W} ${H}`, class: "chart", role: "img", "aria-label": "Compliance and risk score over time" });
+  for (const v of [0, 25, 50, 75, 100]) {
+    g.append(svg("line", { x1: L, x2: W - R, y1: Y(v), y2: Y(v), stroke: "#e3e8ee" }),
+      svg("text", { x: L - 8, y: Y(v) + 4, "text-anchor": "end", "font-size": 11, fill: "#5a6878" }, v));
+  }
+  const line = (key, colour, dash) => svg("polyline", { points: pts.map((p, i) => `${X(i)},${Y(p[key] ?? 0)}`).join(" "), fill: "none", stroke: colour, "stroke-width": 2.5, "stroke-dasharray": dash || "" });
+  g.append(line("score", "#2457a6"));
+  if (pts.every(p => p.risk_score !== null && p.risk_score !== undefined)) g.append(line("risk_score", "#b3261e", "6 4"));
+  pts.forEach((p, i) => {
+    const dot = svg("circle", { cx: X(i), cy: Y(p.score), r: 4.5, fill: "#2457a6" });
+    dot.append(svg("title", {}, `${p.started}: score ${p.score}, risk ${p.risk_score ?? "-"}`));
+    const anchor = i === 0 ? "start" : i === pts.length - 1 ? "end" : "middle";
+    g.append(dot, svg("text", { x: X(i), y: H - 12, "text-anchor": anchor, "font-size": 10.5, fill: "#5a6878" }, p.started.slice(5, 16)));
+  });
+  box.replaceChildren(g);
+  const first = pts[0].score, last = pts[pts.length - 1].score, diff = Math.round((last - first) * 10) / 10;
+  $("histTrend").textContent = `${pts.length} complete audits of ${pts[0].target}. Score ${first} → ${last} (${diff >= 0 ? "+" : ""}${diff}), ${diff > 0 ? "improving" : diff < 0 ? "getting worse" : "no change"}.`;
+}
+
+/* ---------------- findings table ---------------- */
+["q", "fStatus", "fSev", "fCat", "fPhase"].forEach(id => $(id).addEventListener("input", renderFindings));
+const STATUS_RANK = { FAIL: 0, WARN: 1, ERROR: 2, PASS: 3, SKIP: 4 };
+function renderFindings() {
+  const q = $("q").value.trim().toLowerCase(), st = $("fStatus").value, sev = $("fSev").value, cat = $("fCat").value, ph = $("fPhase").value;
+  const sevs = S.info ? S.info.severities : [];
+  const rows = S.findings.filter(f =>
+    (!st || (st === "problems" ? (f.status === "FAIL" || f.status === "WARN") : f.status === st)) &&
+    (!sev || f.severity === sev) && (!cat || f.category === cat) && (!ph || f.phase === ph) &&
+    (!q || `${f.check_id} ${f.title} ${f.detail}`.toLowerCase().includes(q)))
+    .sort((a, b) => STATUS_RANK[a.status] - STATUS_RANK[b.status] || (b.risk_points || 0) - (a.risk_points || 0) || sevs.indexOf(a.severity) - sevs.indexOf(b.severity));
+  $("findCount").textContent = S.findings.filter(f => f.status === "FAIL" || f.status === "WARN").length;
+  $("findEmpty").hidden = rows.length > 0;
+  if (!rows.length && S.findings.length) $("findEmpty").textContent = "No findings match these filters.";
+  const out = [];
+  for (const f of rows) {
+    const open = S.expanded.has(f.check_id);
+    const toggle = () => { open ? S.expanded.delete(f.check_id) : S.expanded.add(f.check_id); renderFindings(); };
+    out.push(el("tr", { class: "item", tabindex: "0", "aria-expanded": String(open), onclick: toggle, onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } } },
+      el("td", {}, el("span", { class: "st " + f.status, text: f.status })),
+      el("td", {}, el("span", { class: "sev " + f.severity, text: f.severity })),
+      el("td", { class: "n", text: f.risk_points ? f.risk_points : "–" }),
+      el("td", { class: "mono", text: f.check_id }), el("td", { text: f.title }),
+      el("td", { class: "muted", text: PHASE_SHORT[f.phase] })));
+    if (open) out.push(el("tr", { class: "detail" }, el("td", { colspan: "6" }, el("dl", { class: "dl" },
+      el("dt", { text: "Evidence" }), el("dd", { text: f.detail }),
+      el("dt", { text: "Impact" }), el("dd", { text: f.impact || "–" }),
+      el("dt", { text: "Recommendation" }), el("dd", {}, el("div", { class: "cmd", style: "margin:0" }, el("code", { text: f.remediation }), copyBtn(f.remediation))),
+      el("dt", { text: "Risk" }), el("dd", { text: f.risk_points ? `${f.risk_points} points (${f.risk_level}), ${f.exposure} exposure` : "No open risk" }),
+      el("dt", { text: "Compliance" }), el("dd", { text: `${f.reference}; CIS domain: ${f.domain}; NIST SP 800-53: ${(f.nist || []).join(", ")}` }),
+      el("dt", { text: "Category" }), el("dd", { text: f.category })))));
+  }
+  $("findRows").replaceChildren(...out);
+}
+
+/* ---------------- library ---------------- */
+$("libPlat").addEventListener("input", renderLibrary);
+function renderLibrary() {
+  const I = S.info, plat = $("libPlat").value;
+  const list = I.checks.filter(c => !plat || c.platform === plat);
+  $("libTitle").textContent = `${list.length} checks based on the CIS Benchmarks`;
+  $("libRows").replaceChildren(...list.map(c => el("tr", { title: c.impact },
+    el("td", { class: "mono", text: c.id }), el("td", { class: "muted", text: c.platform === "windows" ? "Windows" : "Linux" }),
+    el("td", {}, el("span", { class: "sev " + c.severity, text: c.severity })),
+    el("td", {}, c.title, c.needs_root ? el("span", { class: "muted", text: c.platform === "windows" ? " (needs Administrator)" : " (needs root)" }) : null),
+    el("td", { class: "muted", text: PHASE_SHORT[c.phase] }),
+    el("td", { class: "muted", text: c.reference }), el("td", { class: "muted", text: c.domain }),
+    el("td", { class: "muted mono", text: c.nist.join(", ") }))));
+}
+
+/* ---------------- quit ---------------- */
+$("quitBtn").addEventListener("click", async () => {
+  if (!confirmQuit()) return;
+  try { await api("/api/quit", {}); } catch (e) { /* already closed */ }
+  clearInterval(S.polling);
+  document.body.replaceChildren(el("div", { class: "empty", style: "padding-top:120px" }, el("strong", { text: "SysAudit GUI closed" }), "You can close this tab. Start it again with: sudo python3 -m sysaudit --gui"));
+});
+function confirmQuit() { return $("stopBtn").disabled || window.confirm("An audit is running. Stop it and close the GUI?"); }
+
+init();
+</script>
+</body>
+</html>

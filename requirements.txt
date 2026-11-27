@@ -1,0 +1,7 @@
+# SysAudit uses only the Python standard library (Python >= 3.8).
+# No third-party packages are required to run the tool.
+#
+# Optional (development only):
+#   python3 -m unittest discover -s tests     <- uses built-in unittest, no install needed
+#
+# System tools used if present (all optional): ssh (remote mode), ufw / nft / iptables (firewall check), stat

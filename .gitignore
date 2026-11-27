@@ -1,0 +1,36 @@
+# SysAudit output (audit reports are confidential - never commit them)
+output/
+*.json.bak
+report.html
+report.txt
+report.json
+STOP
+
+# Secrets
+.env
+.env.*
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+scope.txt
+scope_*.txt
+
+# Python / virtual environments
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+env/
+
+# Build artifacts
+build/
+dist/
+*.egg-info/
+.pytest_cache/
+.coverage
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store

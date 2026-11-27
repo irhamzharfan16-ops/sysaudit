@@ -8,7 +8,6 @@
 
 SysAudit is a **read-only** security tool with a command-line interface **and an interactive browser dashboard** that audits the security configuration of a system against controls taken from the **CIS Benchmarks**. On **Linux** it checks 45 settings (SSH, user accounts, file permissions, kernel parameters, network exposure, logging, patching). On **Windows 10/11** it checks 33 settings (password and lockout policy, Guest/Administrator accounts, UAC, firewall, Microsoft Defender, SMBv1, Remote Desktop, LLMNR, NTLM, BitLocker, Secure Boot, updates, audit policy and logging). SysAudit picks the right check set automatically. Every finding comes with **evidence, impact, a recommendation, a risk rating and its CIS / NIST compliance mapping**. Each audit produces a **compliance score** (0–100, Grade A–F), a **risk score** (0–100, Low → Critical), a security summary, a **professional HTML report**, a **remediation guide** with fix commands, and is kept in the **audit history** so new and fixed issues can be compared over time.
 
-![SysAudit running](docs/screenshots/01_full_audit.png)
 
 ---
 
@@ -61,7 +60,6 @@ SysAudit is a **read-only** security tool with a command-line interface **and an
 | MUHAMMAD ADAM FARHAN BIN ZAINUDDIN | 52215125455 | Audit checks (accounts, filesystem, kernel, network) |
 | MUHAMMAD ADAM DANIEL BIN BADROL HISHAM | 52215125254 | Safety features, reporting, README & testing |
 
-> Change the roles to match what each member really did – the lecturer may ask during the oral interview.
 
 ---
 
@@ -90,7 +88,7 @@ Windows checks follow the same lifecycle: **Recon** WIN-SYS-01 · **Scanning** W
 Requirements: Linux, Python 3.8 or newer. No third-party packages are needed.
 
 ```bash
-git clone https://github.com/<your-username>/sysaudit.git
+git clone https://github.com/irhamzharfan16-ops/sysaudit.git
 cd sysaudit
 python3 -m venv venv && source venv/bin/activate   # optional
 pip install -r requirements.txt                     # nothing to install, kept for completeness
@@ -193,7 +191,6 @@ Every audit gets its own folder `output/sysaudit_<target>_<date>_<time>/` (folde
 - **Risk score** = sum of all risk points, capped at 100. Level: Low < 15 ≤ Medium < 35 ≤ High < 60 ≤ Critical. Any failed CRITICAL check makes the level at least High.
 - The two scores answer different questions: *how much is configured correctly* (compliance) and *how dangerous are the open problems* (risk).
 
-![HTML report](docs/screenshots/05_html_report.png)
 
 ### Graphical dashboard (`--gui`)
 ```bash
